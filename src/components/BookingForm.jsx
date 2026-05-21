@@ -5,10 +5,17 @@ import FadeIn from './FadeIn'
 
 const emptyForm = { name: '', phone: '', service: '', date: '', note: '' }
 
+// Endpoint nhận booking ở admin (dental-clinic).
+// Dev: cần admin chạy ở localhost:3000. Prod: set VITE_BOOKING_API_URL.
+const BOOKING_URL =
+  import.meta.env.VITE_BOOKING_API_URL || 'http://localhost:3000/api/public/booking'
+
 export default function BookingForm() {
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState({})
   const [toast, setToast] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [serverError, setServerError] = useState('')
 
   const update = (field) => (e) => {
     setForm((f) => ({ ...f, [field]: e.target.value }))
@@ -26,14 +33,38 @@ export default function BookingForm() {
     return next
   }
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    setServerError('')
     const next = validate()
     setErrors(next)
     if (Object.keys(next).length > 0) return
 
-    setForm(emptyForm)
-    setToast(true)
-    setTimeout(() => setToast(false), 4500)
+    setSubmitting(true)
+    try {
+      const res = await fetch(BOOKING_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name:           form.name.trim(),
+          phone:          form.phone.replace(/\s/g, ''),
+          service:        form.service,
+          preferred_date: form.date,
+          note:           form.note.trim() || null,
+        }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setServerError(json.error || 'Không gửi được yêu cầu, vui lòng gọi điện trực tiếp')
+        return
+      }
+      setForm(emptyForm)
+      setToast(true)
+      setTimeout(() => setToast(false), 4500)
+    } catch (e) {
+      setServerError('Mất kết nối, vui lòng thử lại')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const inputBase =
@@ -175,12 +206,22 @@ export default function BookingForm() {
                 />
               </div>
 
+              {serverError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {serverError}
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={handleSubmit}
-                className="btn-shine w-full rounded-xl bg-brand-600 py-3.5 font-semibold text-white shadow-lg shadow-brand-600/25 transition-all hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-xl hover:shadow-brand-600/40 active:scale-[0.98]"
+                disabled={submitting}
+                className="btn-shine flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3.5 font-semibold text-white shadow-lg shadow-brand-600/25 transition-all hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-xl hover:shadow-brand-600/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
               >
-                Gửi yêu cầu đặt lịch
+                {submitting && (
+                  <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-r-transparent" />
+                )}
+                {submitting ? 'Đang gửi...' : 'Gửi yêu cầu đặt lịch'}
               </button>
             </div>
           </div>
